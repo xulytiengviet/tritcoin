@@ -1,0 +1,81 @@
+name: PC Testnet build and package
+on:
+  push:
+    branches: [main]
+    paths: ['pc/**','core/**','.github/workflows/pc-testnet.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - run: apt-get update && apt-get install -y git ca-certificates cmake make g++ libssl-dev
+      - uses: actions/checkout@v4
+      - run: cmake -S pc -B build/pc -DCMAKE_BUILD_TYPE=Release && cmake --build build/pc && ctest --test-dir build/pc -V
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-openssl
+      - shell: msys2 {0}
+        run: |
+          cmake -S pc -B build/pc -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/pc
+          ctest --test-dir build/pc -V
+          mkdir -p package
+          cp build/pc/TritCoin.exe pc/testnet.html pc/README.md package/
+          cp /ucrt64/bin/libcrypto-*-x64.dll /ucrt64/bin/libgcc_s_seh-1.dll /ucrt64/bin/libstdc++-6.dll /ucrt64/bin/libwinpthread-1.dll package/
+          # Recursively include non-system runtime DLLs from the UCRT64 bin directory.
+          for pass in 1 2 3 4; do
+            for f in package/*.exe package/*.dll; do
+              objdump -p "$f" | awk '/DLL Name:/ {print $3}' | while read -r dll; do
+                if test -f "/ucrt64/bin/$dll"; then cp -n "/ucrt64/bin/$dll" package/ || true; fi
+              done
+            done
+          done
+          mkdir -p package/licenses
+          for p in openssl gcc gcc-libs winpthreads zlib zstd; do
+            if test -d "/ucrt64/share/licenses/$p"; then cp -r "/ucrt64/share/licenses/$p" package/licenses/; fi
+          done
+      - shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$PWD/package/TritCoin.exe" -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Packaged Windows self-test failed: $($p.ExitCode)" }
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc pc/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+          $installer = Get-ChildItem dist/*.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=C:\TritCoinCITest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation failed" }
+          $p = Start-Process -FilePath 'C:\TritCoinCITest\TritCoin.exe' -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installed self-test failed" }
+          Compress-Archive -Path package/* -DestinationPath dist/TritCoin-PC-Testnet-0.1.0-x64-Portable.zip
+          Get-ChildItem dist/*.exe,dist/*.zip | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TritCoin-PC-Testnet-x64
+          path: dist/*
+  publish:
+    needs: [engine, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TritCoin-PC-Testnet-x64
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=v0.1.0-pc-testnet-${GITHUB_SHA:0:7}
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --title "TritCoin PC Testnet 0.1.0 (${GITHUB_SHA:0:7})" --notes "Local PC testnet only. No real value. Unsigned Windows x64 installer. CI engine, packaged and installed self-tests passed; no physical desktop UI audit."
