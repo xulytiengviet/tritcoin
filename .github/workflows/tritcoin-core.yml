@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     container: debian:trixie
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates cmake g++ libssl-dev
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates cmake make g++ libssl-dev openssl
       - uses: actions/checkout@v4
-      - run: openssl version || true
+      - run: openssl version
       - run: cmake -S core -B build/core -DCMAKE_BUILD_TYPE=Release && cmake --build build/core && ctest --test-dir build/core --output-on-failure
       - run: cmake -S core -B build/sanitize -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" && cmake --build build/sanitize && ctest --test-dir build/sanitize --output-on-failure
