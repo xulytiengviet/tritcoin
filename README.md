@@ -1,3 +1,5 @@
+> **TritCoin experimental development:** [C++17 ternary post-quantum UTXO core](core/README.md). The historical Bitcoin reproducibility project below is preserved unchanged.
+
 # Bitcoin 0.1.0, rebuilt byte for byte
 
 This repository rebuilds `bitcoin.exe` from the source in Bitcoin's first release archive and produces a file identical to the one Satoshi Nakamoto shipped in January 2009:

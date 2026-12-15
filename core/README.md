@@ -26,3 +26,12 @@ UTXO input must exist, be unique, unlocked at supplied height and satisfy its ke
 - OP_RETURN-inspired data template, not byte-compatible Bitcoin Script; 80 bytes is our cap. Keep personal data off-chain; commit a digest instead.
 - SHA256 and ML-DSA address different threats; no claim of quantum-proof PoW or independently audited security.
 - Required next gates: authenticated genesis/chain ID, coinbase supply and maturity, PoW retarget and most-work/reorg, block and witness commitments, persistent atomic UTXO/undo, network DoS and size limits, FIPS known-answer vectors and fuzzing, CDCABI differential test, independent review. No real assets until all gates pass.
+
+## Optional CDCABI differential conformance
+Supply your authorized RC3 C library and headers, preferably from the pinned revision above. The production candidate wire codec has no runtime CDCABI dependency; this optional executable tests parity of all 27 symbols and 100002 amount vectors against the actual C ABI.
+```sh
+cmake -S core -B build/parity -DTRITCOIN_CDC_PARITY=ON -DCDCABI_INCLUDE_DIR=/path/to/include -DCDCABI_LIBRARY=/path/to/libcdcabi.a
+cmake --build build/parity
+ctest --test-dir build/parity --output-on-failure
+```
+Not run by default; no conformance claim until the optional target is executed. Do not distribute external artifacts without permission.
