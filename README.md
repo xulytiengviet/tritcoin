@@ -1,3 +1,5 @@
+> **PC Testnet 0.1.0** — [Windows wallet and installer instructions](pc/README.md) · [Faucet request page](pc/testnet.html) · [Releases](https://github.com/xulytiengviet/tritcoin/releases). Local test tokens only; no public network.
+
 > **TritCoin experimental development:** [C++17 ternary post-quantum UTXO core](core/README.md). The historical Bitcoin reproducibility project below is preserved unchanged.
 
 # Bitcoin 0.1.0, rebuilt byte for byte

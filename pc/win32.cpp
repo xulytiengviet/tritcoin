@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <commdlg.h>
 #include <filesystem>
+#include <cstring>
 #include <fstream>
 #include "wallet.hpp"
 using namespace ttcpc;
