@@ -2,6 +2,8 @@
 #include "../core/tritcoin.hpp"
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
+#include <openssl/core_names.h>
+#include <openssl/params.h>
 #include <iomanip>
 #include <sstream>
 namespace ttcpc {
@@ -32,8 +34,15 @@ inline Hash decode_address(const std::string& a){
 }
 inline Seed new_seed(){Seed s{};need(RAND_priv_bytes(s.data(),int(s.size()))==1,"Secure RNG failed");return s;}
 inline PKey key(const Seed& s){
-    PKey k(EVP_PKEY_new_raw_private_key_ex(nullptr,"ML-DSA-65","provider=default",s.data(),s.size()),EVP_PKEY_free);
-    need(bool(k),"ML-DSA-65 unavailable");return k;
+    std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new_from_name(nullptr,"ML-DSA-65","provider=default"),EVP_PKEY_CTX_free);
+    need(ctx && EVP_PKEY_keygen_init(ctx.get())==1,"ML-DSA-65 keygen unavailable");
+    Seed seed=s;
+    OSSL_PARAM params[]={OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_ML_DSA_SEED,seed.data(),seed.size()),OSSL_PARAM_construct_end()};
+    int ok=EVP_PKEY_CTX_set_params(ctx.get(),params);
+    EVP_PKEY* raw=nullptr;
+    if(ok==1)ok=EVP_PKEY_generate(ctx.get(),&raw);
+    OPENSSL_cleanse(seed.data(),seed.size());
+    PKey k(raw,EVP_PKEY_free);need(ok==1&&bool(k),"ML-DSA-65 deterministic seed keygen failed");return k;
 }
 inline Bytes pubkey(const Seed& s){auto k=key(s);Bytes p(PK);size_t n=p.size();need(EVP_PKEY_get_raw_public_key(k.get(),p.data(),&n)==1&&n==PK,"Public key failed");return p;}
 inline Hash id(const Seed& s){return key_id(pubkey(s));}
